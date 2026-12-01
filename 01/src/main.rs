@@ -1,0 +1,27 @@
+use std::collections::HashMap;
+
+fn part1(input: &str) -> u64 {
+    let mut counts: HashMap<u64, usize> = HashMap::new();
+    for id in input.lines().filter(|l| !l.trim().is_empty()) {
+        *counts.entry(id.trim().parse().expect("ID should be a number")).or_default() += 1;
+    }
+    let mut by_count: Vec<(u64, usize)> = counts.into_iter().collect();
+    // shortcut: ties for 3rd place are broken arbitrarily; puzzle implies a unique top 3.
+    by_count.sort_by(|a, b| b.1.cmp(&a.1));
+    by_count.iter().take(3).map(|(id, _)| id).product()
+}
+
+fn main() {
+    let input = std::fs::read_to_string("input.txt").expect("missing input.txt");
+    println!("Part 1: {}", part1(&input));
+}
+
+#[cfg(test)]
+mod tests {
+    const EXAMPLE: &str = "57\n57\n55\n57\n76\n78\n57\n45\n43\n78\n43\n76\n43\n78\n57\n45\n57\n76\n43\n43\n76\n";
+
+    #[test]
+    fn part1_example() {
+        assert_eq!(super::part1(EXAMPLE), 186276);
+    }
+}
