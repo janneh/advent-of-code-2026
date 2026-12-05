@@ -21,7 +21,9 @@ fn press(value: u64, button: &str) -> u64 {
     }
 }
 
-fn reachable_sum(input: &str, presses: usize) -> u64 {
+/// Sum of distinct values reachable in at most `presses` presses. A press whose result would
+/// exceed `max_value` does nothing, so the search ends once no new values appear.
+fn reachable_sum(input: &str, presses: usize, max_value: u64) -> u64 {
     let buttons: Vec<&str> = input.split_whitespace().map(|b| b.trim_matches(['[', ']'])).collect();
     let mut seen = HashSet::from([0]);
     let mut frontier = vec![0];
@@ -29,15 +31,19 @@ fn reachable_sum(input: &str, presses: usize) -> u64 {
         frontier = frontier
             .iter()
             .flat_map(|&v| buttons.iter().map(move |b| press(v, b)))
-            .filter(|&v| seen.insert(v))
+            .filter(|&v| v <= max_value && seen.insert(v))
             .collect();
+        if frontier.is_empty() {
+            break;
+        }
     }
     seen.iter().sum()
 }
 
 fn main() {
     let input = std::fs::read_to_string("input.txt").expect("missing input.txt");
-    println!("Part 1: {}", reachable_sum(&input, 3));
+    println!("Part 1: {}", reachable_sum(&input, 3, u64::MAX));
+    println!("Part 2: {}", reachable_sum(&input, usize::MAX, 9999));
 }
 
 #[cfg(test)]
@@ -61,6 +67,11 @@ mod tests {
 
     #[test]
     fn part1_example() {
-        assert_eq!(reachable_sum("[9] [*9] [/2] [1->9] [oct] [bksp]", 3), 4268);
+        assert_eq!(reachable_sum("[9] [*9] [/2] [1->9] [oct] [bksp]", 3, u64::MAX), 4268);
+    }
+
+    #[test]
+    fn part2_example() {
+        assert_eq!(reachable_sum("[9] [*9] [/2] [1->9] [oct] [bksp]", usize::MAX, 9999), 35332647);
     }
 }
