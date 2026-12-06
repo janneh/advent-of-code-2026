@@ -51,9 +51,50 @@ fn part1(input: &str) -> u32 {
     middle[0]
 }
 
+/// Places every light on the grid (in some arbitrary orientation), then finds the one rotation/flip
+/// plus shift that puts the three anchor lights at their coordinates, and applies it to `target`.
+fn part2(input: &str, anchors: [(u32, (i64, i64)); 3], target: u32) -> (i64, i64) {
+    let graph = parse(input);
+    let corners: Vec<u32> = graph.iter().filter(|(_, n)| n.len() == 2).map(|(&id, _)| id).collect();
+    let from_a = distances(&graph, corners[0]);
+    // A corner sharing an edge with A is n-1 away; the opposite corner is 2(n-1) away.
+    let b = *corners[1..].iter().min_by_key(|c| from_a[c]).expect("four corners");
+    let from_b = distances(&graph, b);
+    let side = from_a[&b] as i64; // n - 1
+    // With A at (0,0) and B at (0,n-1): dist_a = r + c, dist_b = r + (n-1-c).
+    let local = |id: u32| {
+        let (da, db) = (from_a[&id] as i64, from_b[&id] as i64);
+        ((da + db - side) / 2, (da - db + side) / 2)
+    };
+
+    let mut found = Vec::new();
+    for swap in [false, true] {
+        for (sx, sy) in [(1, 1), (1, -1), (-1, 1), (-1, -1)] {
+            let orient = |id: u32| {
+                let (r, c) = local(id);
+                let (u, v) = if swap { (c, r) } else { (r, c) };
+                (sx * u, sy * v)
+            };
+            let (x0, y0) = orient(anchors[0].0);
+            let shift = (anchors[0].1 .0 - x0, anchors[0].1 .1 - y0);
+            let place = |id: u32| {
+                let (x, y) = orient(id);
+                (x + shift.0, y + shift.1)
+            };
+            if anchors.iter().all(|&(id, pos)| place(id) == pos) {
+                found.push(place(target));
+            }
+        }
+    }
+    assert_eq!(found.len(), 1, "anchors should fix exactly one orientation");
+    found[0]
+}
+
 fn main() {
     let input = std::fs::read_to_string("input.txt").expect("missing input.txt");
     println!("Part 1: {}", part1(&input));
+    let (x, y) = part2(&input, [(1, (47, 30)), (2, (29, 59)), (3, (56, 35))], 2026);
+    println!("Part 2: {x},{y}");
 }
 
 #[cfg(test)]
@@ -65,5 +106,10 @@ mod tests {
     #[test]
     fn part1_example() {
         assert_eq!(part1(EXAMPLE), 6);
+    }
+
+    #[test]
+    fn part2_example() {
+        assert_eq!(part2(EXAMPLE, [(1, (11, 20)), (2, (10, 22)), (3, (12, 20))], 7), (12, 22));
     }
 }
