@@ -59,9 +59,59 @@ fn run(program: &[(Op, Cond)], mut acc: Num) -> Num {
     acc
 }
 
+/// Start values x with run(x) == target, as sorted disjoint inclusive ranges. Walks the program
+/// backwards from the target: going back through one instruction, a value either was skipped
+/// (condition false there) or was produced from the inverse of the operation (condition true there).
+/// Ranges are merged after every step, so the list stays short even when the answer is huge.
+fn preimages(program: &[(Op, Cond)], target: Num) -> Vec<(Num, Num)> {
+    const INF: Num = 1 << 100; // unbounded end; far beyond any input constant
+    let mut ranges = vec![(target, target)];
+    for (op, cond) in program.iter().rev() {
+        // Values where the condition holds, as one range.
+        let holds = match *cond {
+            Cond::Always => (-INF, INF),
+            Cond::Less(y) => (-INF, y - 1),
+            Cond::Greater(y) => (y + 1, INF),
+        };
+        let fails: Vec<(Num, Num)> = match *cond {
+            Cond::Always => vec![],
+            Cond::Less(y) => vec![(y, INF)],
+            Cond::Greater(y) => vec![(-INF, y)],
+        };
+        let clip = |(a, b): (Num, Num), (lo, hi): (Num, Num)| (a.max(lo), b.min(hi));
+        let mut prev: Vec<(Num, Num)> = Vec::new();
+        for &(a, b) in &ranges {
+            prev.extend(fails.iter().map(|&f| clip((a, b), f)));
+            let produced_from = match *op {
+                Op::Add(x) => (a - x, b - x),
+                Op::SubFrom(x) => (x - b, x - a),
+            };
+            prev.push(clip(produced_from, holds));
+        }
+        prev.retain(|&(a, b)| a <= b);
+        prev.sort_unstable();
+        ranges = Vec::new();
+        for (a, b) in prev {
+            match ranges.last_mut() {
+                Some(last) if a <= last.1 + 1 => last.1 = last.1.max(b),
+                _ => ranges.push((a, b)),
+            }
+        }
+    }
+    ranges
+}
+
+fn count(ranges: &[(Num, Num)]) -> Num {
+    ranges.iter().map(|(a, b)| b - a + 1).sum()
+}
+
 fn main() {
     let input = std::fs::read_to_string("input.txt").expect("missing input.txt");
-    println!("Part 1: {}", run(&parse(&input), 2026));
+    let program = parse(&input);
+    println!("Part 1: {}", run(&program, 2026));
+    let ranges = preimages(&program, 2026);
+    assert!(ranges.iter().all(|&(a, b)| run(&program, a) == 2026 && run(&program, b) == 2026));
+    println!("Part 2: {} ({} ranges)", count(&ranges), ranges.len());
 }
 
 #[cfg(test)]
@@ -94,5 +144,21 @@ acc = acc + -359
     #[test]
     fn part1_example() {
         assert_eq!(run(&parse(EXAMPLE), 2026), 3545);
+    }
+
+    #[test]
+    fn part2_example() {
+        let want = [
+            412, 415, 416, 421, 422, 423, 424, 429, 430, 433, 438, 441, 442, 447, 448, 449, 450, 455, 456, 459, 460,
+            463, 464, 469, 470, 471, 472, 477, 478, 481, 486, 489, 490, 495, 496, 497, 498, 503, 504, 507,
+        ];
+        let program = parse(EXAMPLE);
+        let ranges = preimages(&program, 2026);
+        let listed: Vec<Num> = ranges.iter().flat_map(|&(a, b)| a..=b).collect();
+        assert_eq!(listed, want);
+        assert_eq!(count(&ranges), 40);
+        // Brute-force cross-check over a wide window.
+        let brute: Vec<Num> = (-100_000..100_000).filter(|&x| run(&program, x) == 2026).collect();
+        assert_eq!(brute, want);
     }
 }
